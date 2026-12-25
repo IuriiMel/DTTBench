@@ -3,6 +3,8 @@ package com.terminal.port;
 import com.fazecast.jSerialComm.SerialPort;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Registry and factory for {@link PortSession} instances.
@@ -13,6 +15,25 @@ import java.util.*;
 public class PortManager {
     private final Map<PortID, PortSession> sessions = new HashMap<>();
     private final SessionListener globalListener;
+    private static final List<String> VIRTUAL_PORT_MARKERS = List.of(
+            "com0com",
+            "serial port emulator",
+            "cnca",
+            "cncb",
+            "eterlogic",
+            "vspe",
+            "virtual serial port",
+            "eltima",
+            "fabulatech",
+            "virtual serial port kit",
+            "agg virtual null modem",
+            "hhd",
+            "free virtual serial ports",
+            "seneca virtual com port",
+            "advanced virtual com port"
+    );
+    private static final Pattern PORT_NUMBER_PATTERN = Pattern.compile("COM(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern COM0COM_PATTERN = Pattern.compile("CNC([AB])(\\d+)", Pattern.CASE_INSENSITIVE);
 
     public PortManager(SessionListener globalListener) {
         this.globalListener = globalListener;
@@ -50,27 +71,92 @@ public class PortManager {
     }
 
     /**
-     * Returns available COM port names sorted by their numeric port number,
-     * excluding ports associated with com0com.
+     * Returns display names of available COM ports for UI components.
      */
-    public List<String> getComPorts() {
-        List<String> portNames = new ArrayList<>();
+    public List<String> getComPortDisplayNames() {
+        return getComPorts().stream().map(ComPortInfo::getDisplayName).toList();
+    }
 
-        for(SerialPort serialPort : SerialPort.getCommPorts()){
+    /**
+     * Discovers available COM ports and identifies their types.
+     * Ports belonging to a recognized com0com pair are linked together.
+     *
+     * @return available COM ports sorted by their numeric port number
+     */
+    public List<ComPortInfo> getComPorts() {
+        List<ComPortInfo> portNames = new ArrayList<>();
+        SerialPort[] serialPorts = SerialPort.getCommPorts();
+        Map<String, String> pairedPorts = findCom0ComPairs(serialPorts);
+        ComPortInfo info;
+
+        for(SerialPort serialPort : serialPorts){
             String name = serialPort.getSystemPortName();
-            String description = serialPort.getPortDescription();
+            String pairedPort = pairedPorts.get(name);
 
-            if(!description.toLowerCase(Locale.ROOT).contains("com0com")){
-                portNames.add(name);
+            if (pairedPort != null) {
+                info = new ComPortInfo(name, ComPortInfo.PortType.VIRTUAL_PAIR, pairedPort);
+            } else if (isVirtualPort(serialPort)) {
+                info = new ComPortInfo(name, ComPortInfo.PortType.VIRTUAL, null);
+            } else {
+                info = new ComPortInfo(name, ComPortInfo.PortType.PHYSICAL, null);
             }
+
+            portNames.add(info);
         }
-        portNames.sort((a,b) -> {
-            int A = Integer.parseInt(a.replaceAll("[^0-9]", ""));
-            int B = Integer.parseInt(b.replaceAll("[^0-9]", ""));
-            return Integer.compare(A, B);
-        });
+
+        portNames.sort(Comparator.comparingInt(port -> {
+            Matcher matcher = PORT_NUMBER_PATTERN.matcher(port.getPortName());
+            return matcher.find() ? Integer.parseInt(matcher.group(1)) : Integer.MAX_VALUE;
+        }));
 
         return portNames;
+    }
+
+    private String getPortInfo(SerialPort port) {
+        return (port.getPortDescription() + " " + port.getDescriptivePortName() + " " + port.getSystemPortName()).toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isVirtualPort(SerialPort port) {
+        String info = getPortInfo(port);
+        return VIRTUAL_PORT_MARKERS.stream().anyMatch(info::contains);
+    }
+
+    /**
+     * Finds com0com port pairs using CNCA/CNCB endpoint identifiers.
+     * Both ports must be detected and have matching pair identifiers.
+     *
+     * @param ports available system serial ports
+     * @return a map containing port names and their corresponding paired ports
+     */
+    private Map<String, String> findCom0ComPairs(SerialPort[] ports) {
+        Map<String, Map<String, String>> endpoints = new HashMap<>();
+        Map<String, String> pairs = new HashMap<>();
+
+        for (SerialPort port : ports) {
+            Matcher matcher = COM0COM_PATTERN.matcher(
+                    port.getDescriptivePortName()
+            );
+
+            if (matcher.find()) {
+                String side = matcher.group(1).toUpperCase(Locale.ROOT);
+                String pairId = matcher.group(2);
+
+                endpoints.computeIfAbsent(pairId, k -> new HashMap<>())
+                        .put(side, port.getSystemPortName());
+            }
+        }
+
+        for (Map<String, String> endpoint : endpoints.values()) {
+            String portA = endpoint.get("A");
+            String portB = endpoint.get("B");
+
+            if (portA != null && portB != null) {
+                pairs.put(portA, portB);
+                pairs.put(portB, portA);
+            }
+        }
+
+        return pairs;
     }
 
     /**
@@ -87,9 +173,11 @@ public class PortManager {
      *         the port is unavailable, cannot be opened, or no session is available
      */
     public PortSession findAndOpen(PortID portID, String portName, int baudRate) {
-        String targetPort = portName.toUpperCase();
+        String targetPort = portName.toUpperCase(Locale.ROOT);
 
-        if(!getComPorts().contains(targetPort)) return null;
+        if (getComPorts().stream().noneMatch(port -> port.getPortName().equalsIgnoreCase(targetPort))) {
+            return null;
+        }
 
         if(sessions.isEmpty()) {
             PortSession session = getSession(portID);
@@ -137,7 +225,7 @@ public class PortManager {
      *         {@code false} otherwise
      */
     public boolean findAndClose(String portName) {
-        String targetPort = portName.toUpperCase();
+        String targetPort = portName.toUpperCase(Locale.ROOT);
         for (Map.Entry<PortID, PortSession> entry : sessions.entrySet()) {
             PortSession session = entry.getValue();
             if (session.getPortName().equalsIgnoreCase(targetPort)) {

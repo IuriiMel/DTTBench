@@ -173,7 +173,7 @@ public class SeparateModeController implements ModeController {
 
     private void getComPorts(){
         portNames.clear();
-        portNames.setAll(portManager.getComPorts());
+        portNames.setAll(portManager.getComPortDisplayNames());
     }
 
     private void fillPortList(ComboBox<String> portList) {

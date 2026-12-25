@@ -156,7 +156,7 @@ public class CoordinatedModeController implements ModeController {
 
     private void getComPorts(){
         portNames.clear();
-        portNames.addAll(portManager.getComPorts());
+        portNames.addAll(portManager.getComPortDisplayNames());
     }
 
     private void fillPortList(ComboBox<String> portList) {
@@ -516,7 +516,7 @@ public class CoordinatedModeController implements ModeController {
             HBox box = (HBox) additionalPortsBox.getChildren().get(index);
             combo = (ComboBox<String>) box.getChildren().getFirst();
         }
-        String portName = combo.getSelectionModel().getSelectedItem();
+        String portName = combo.getSelectionModel().getSelectedItem().replaceFirst("[^a-zA-Z0-9].*$", "");
         String template = portName + ": " + command;
         TextArea textArea = dualTextArea;
 

@@ -137,6 +137,8 @@
                     </reflectionList>
                     <jniList>
                         <list>com.fazecast.jSerialComm.SerialPort</list>
+                        <list>com.sun.glass.ui.win.WinAccessible</list>
+                        <list>com.sun.glass.ui.win.WinVariant</list>
                     </jniList>
 
                 </configuration>

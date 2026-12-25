@@ -37,7 +37,7 @@ public class Main extends Application {
         try {
             ico = new Image("/com/terminal/images/ico.png");
             primaryStage.getIcons().add(ico);
-            NewWindow mainWindow = new NewWindow(primaryStage, "/com/terminal/view/mainWindow.fxml", "DTTBench",1250,700);
+            NewWindow mainWindow = new NewWindow(primaryStage, "/com/terminal/view/mainWindow.fxml", "DTTBench",1370,700);
             MainController mainController = mainWindow.getMainController();
 
             ViewModeManager viewModeManager = new ViewModeManager();

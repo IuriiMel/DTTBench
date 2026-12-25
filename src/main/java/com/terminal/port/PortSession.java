@@ -5,6 +5,7 @@ import com.fazecast.jSerialComm.SerialPortDataListener;
 import com.fazecast.jSerialComm.SerialPortEvent;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.terminal.port.SessionListener.LogType;
@@ -46,7 +47,7 @@ public class PortSession {
      */
     public boolean open(String portName, int baudRate) {
         if(portName == null) return false;
-        String targetName = portName.toUpperCase();
+        String targetName = portName.replaceFirst("[^a-zA-Z0-9].*$", "").toUpperCase(Locale.ROOT);
 
         if (isOpen.get() && serialPort != null && serialPort.getSystemPortName().equalsIgnoreCase(targetName)) return true;
         if (isOpen.get() && serialPort != null) close();
